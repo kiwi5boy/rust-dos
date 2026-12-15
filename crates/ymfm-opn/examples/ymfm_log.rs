@@ -2,12 +2,13 @@
 //! of every sample, to compare with ymfm's own C++ playing the same log.
 //!
 //! `ymfm_log ym2203|ym2608 FIDELITY LOG OUT [ROM]`: FIDELITY is max, med
-//! or min; LOG has one line per write, `SAMPLE PORT VALUE` in hex, the
+//! or min, or board for the board (min) with its timers, which run out
+//! in the sample they fall in, as the C++ side runs ymfm's; LOG has one line per write, `SAMPLE PORT VALUE` in hex, the
 //! write coming after SAMPLE samples, PORT 0-3 as ymfm's `write`
 //! offsets, and a last line `end SAMPLES`; OUT gets each sample's outputs
 //! as little-endian 32-bit integers. ROM is the YM2608's rhythm ROM.
 
-use rust_dos_ymfm_opn::{ADPCM_RAM, Fidelity, Ym2203, Ym2608};
+use rust_dos_ymfm_opn::{ADPCM_RAM, Fidelity, OpnBoard, OpnChip, OpnConfig, Ym2203, Ym2608};
 use std::io::Write;
 
 fn main() {
@@ -36,6 +37,31 @@ fn main() {
         }
     }
     let opna = args[1] == "ym2608";
+    if args[2] == "board" {
+        let chip = if opna {
+            OpnChip::Ym2608
+        } else {
+            OpnChip::Ym2203
+        };
+        let base = OpnConfig::BASE;
+        let mut board = OpnBoard::new(OpnConfig {
+            chip,
+            base,
+            rhythm_rom: rom,
+        });
+        let mut next = 0;
+        for sample in 0..end {
+            while next < writes.len() && writes[next].0 <= sample {
+                let (_, port, value) = writes[next];
+                board.write(base + 2 * port as u16, value, 0);
+                next += 1;
+            }
+            for v in board.raw_sample() {
+                out.write_all(&v.to_le_bytes()).unwrap();
+            }
+        }
+        return;
+    }
     let mut opn = Ym2203::new(fidelity);
     let mut opna_chip = Ym2608::new(fidelity, rom, ADPCM_RAM);
     opn.reset();

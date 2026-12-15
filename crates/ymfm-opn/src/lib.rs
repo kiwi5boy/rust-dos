@@ -23,8 +23,13 @@
 //! they are silent. The SSG's I/O ports, a joystick's on NEC's boards,
 //! read FFh, as with nothing connected.
 //!
-//! What is left out: the chips' IRQ line, which no driver this board is
-//! for uses; the timers set their flags in the status all the same.
+//! The timers run on the board's clock, which each chip sample moves on
+//! by its input clocks, so a timer runs out in the sample it falls in:
+//! the YM2203's CSM mode, which keys channel 3 on at each overflow of
+//! timer A (FM speech), keeps its pitch. A port access moves the clock up
+//! to the CPU's time if it lags. What is left out: the chips' IRQ line,
+//! which no driver this board is for uses; the timers set their flags in
+//! the status all the same.
 
 mod adpcm;
 mod chip;
@@ -123,8 +128,10 @@ pub struct OpnBoard {
     /// How far the next mixer frame is into the chip's samples, in units
     /// of 1 / RATE of a chip sample.
     phase: u32,
-    /// When each timer runs out, in the chip's input clocks since power
-    /// on.
+    /// The board's time in the chip's input clocks: the samples made, or
+    /// the CPU's time at a port access if that is later.
+    clock: u64,
+    /// When each timer runs out, in input clocks.
     timer_due: [Option<u64>; 2],
     timer_period: [u64; 2],
     /// Until when the chip is busy, in input clocks.
@@ -145,6 +152,7 @@ impl OpnBoard {
             config,
             chip,
             phase: 0,
+            clock: 0,
             timer_due: [None; 2],
             timer_period: [0; 2],
             busy_until: 0,
@@ -172,6 +180,19 @@ impl OpnBoard {
     /// The emulated time in the chip's input clocks.
     fn clocks(&self, now_us: u64) -> u64 {
         (now_us as u128 * self.config.chip.clock() as u128 / 1_000_000) as u64
+    }
+
+    /// The chip's input clocks in one of its samples.
+    fn clocks_per_sample(&self) -> u64 {
+        (self.config.chip.clock() / NATIVE_RATE) as u64
+    }
+
+    /// Move the board's clock up to the CPU's time `now_us`, if it lags,
+    /// and run the timers to it.
+    fn sync(&mut self, now_us: u64) -> u64 {
+        self.clock = self.clock.max(self.clocks(now_us));
+        self.run_timers(self.clock);
+        self.clock
     }
 
     fn take_requests(&mut self, now: u64) {
@@ -228,8 +249,7 @@ impl OpnBoard {
 
     /// A write to one of the board's ports at `now_us`.
     pub fn write(&mut self, port: u16, value: u8, now_us: u64) {
-        let now = self.clocks(now_us);
-        self.run_timers(now);
+        let now = self.sync(now_us);
         match (&mut self.chip, port.wrapping_sub(self.config.base)) {
             (Chip::Opn(c), 0) => c.write_address(value),
             (Chip::Opn(c), 2) => c.write_data(value),
@@ -244,8 +264,7 @@ impl OpnBoard {
 
     /// A read of one of the board's ports at `now_us`.
     pub fn read(&mut self, port: u16, now_us: u64) -> u8 {
-        let now = self.clocks(now_us);
-        self.run_timers(now);
+        let now = self.sync(now_us);
         let busy = if now < self.busy_until { 0x80 } else { 0 };
         let joystick = |_| 0xFF;
         let value = match (&mut self.chip, port.wrapping_sub(self.config.base)) {
@@ -266,6 +285,7 @@ impl OpnBoard {
     /// YM2608 mixes at 2/3 each (ymfm's `ssg_resampler`, `MixTo1`) and
     /// the YM2203 board here does too.
     fn sample(&mut self) -> (f32, f32) {
+        self.tick();
         match &mut self.chip {
             Chip::Opn(c) => {
                 let [fm, a, b, s] = c.generate();
@@ -276,6 +296,25 @@ impl OpnBoard {
                 let [l, r, ssg] = c.generate();
                 ((l + ssg) as f32, (r + ssg) as f32)
             }
+        }
+    }
+
+    /// Move the clock on by one chip sample and run the timers to it, so
+    /// those that run out in it act on it.
+    fn tick(&mut self) {
+        self.clock += self.clocks_per_sample();
+        self.run_timers(self.clock);
+    }
+
+    /// The chip's next sample as ymfm's outputs (the YM2203's FM and three
+    /// SSG channels; the YM2608's left, right and SSG), the timers run as
+    /// for `render`: to compare the board with ymfm.
+    #[doc(hidden)]
+    pub fn raw_sample(&mut self) -> Vec<i32> {
+        self.tick();
+        match &mut self.chip {
+            Chip::Opn(c) => c.generate().to_vec(),
+            Chip::Opna(c) => c.generate().to_vec(),
         }
     }
 
@@ -305,6 +344,7 @@ impl State for OpnBoard {
             Chip::Opna(c) => c.save(w),
         }
         self.phase.save(w);
+        self.clock.save(w);
         self.timer_due.save(w);
         self.timer_period.save(w);
         self.busy_until.save(w);
@@ -323,6 +363,7 @@ impl State for OpnBoard {
             }
         }
         self.phase.load(r)?;
+        self.clock.load(r)?;
         self.timer_due.load(r)?;
         self.timer_period.load(r)?;
         self.busy_until.load(r)?;

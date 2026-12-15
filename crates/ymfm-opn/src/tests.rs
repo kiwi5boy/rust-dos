@@ -177,6 +177,94 @@ fn run(opna: bool, fidelity: Fidelity, seed: u64, samples: u64) -> u64 {
     hash
 }
 
+/// A YM2203 in CSM mode, as FM speech drives it: channel 3 all carriers,
+/// keyed by each overflow of timer A, whose period and the operators'
+/// frequencies and levels change every few thousand samples. The board's
+/// timers run out in the sample they fall in, as ymref's `board` mode
+/// runs ymfm's.
+fn csm_sequence(seed: u64, samples: u64) -> Vec<(u64, u32, u8)> {
+    let mut r = Lcg(seed);
+    let mut out = Vec::new();
+    let mut w = |s: u64, reg: u32, v: u32| {
+        out.push((s, 0, reg as u8));
+        out.push((s, 1, v as u8));
+    };
+    w(0, 0x27, 0x94);
+    w(0, 0xb2, 0x07);
+    for (reg, v) in [
+        (0x32, 1),
+        (0x52, 0x1f),
+        (0x62, 4),
+        (0x72, 4),
+        (0x82, 0x7a),
+        (0x92, 9),
+    ] {
+        for o in [0, 8, 4, 12] {
+            w(0, reg + o, v);
+        }
+    }
+    let mut s = 0;
+    let mut started = false;
+    while s < samples {
+        for (lo, hi, tl) in [
+            (0xa9, 0xad, 0x42),
+            (0xaa, 0xae, 0x4a),
+            (0xa8, 0xac, 0x46),
+            (0xa2, 0xa6, 0x4e),
+        ] {
+            w(s, hi, r.below(0x40));
+            w(s, lo, r.below(256));
+            w(s, tl, r.below(0x50));
+        }
+        w(s, 0x25, r.below(4));
+        w(s, 0x24, 0xa0 + r.below(0x5c));
+        if !started {
+            started = true;
+            w(s, 0x27, 0x95);
+            w(s, 0x28, 0x02);
+        }
+        s += 1000 + r.below(4000) as u64;
+    }
+    out
+}
+
+/// The board's raw samples (`OpnBoard::raw_sample`) for a YM2203 log.
+fn run_board(writes: &[(u64, u32, u8)], samples: u64, name: &str) -> u64 {
+    if let Ok(dir) = std::env::var("YMFM_OPN_DUMP") {
+        let mut text: String = writes
+            .iter()
+            .map(|(s, p, v)| format!("{s:x} {p:x} {v:02x}\n"))
+            .collect();
+        text += &format!("end {samples}\n");
+        std::fs::write(format!("{dir}/{name}.log"), text).unwrap();
+    }
+    let base = OpnConfig::BASE;
+    let mut board = OpnBoard::new(OpnConfig {
+        chip: OpnChip::Ym2203,
+        base,
+        rhythm_rom: None,
+    });
+    let mut hash = 0xcbf29ce484222325u64;
+    let mut next = 0;
+    for sample in 0..samples {
+        while next < writes.len() && writes[next].0 <= sample {
+            let (_, port, value) = writes[next];
+            board.write(base + 2 * port as u16, value, 0);
+            next += 1;
+        }
+        board.raw_sample().iter().for_each(|&v| fnv(&mut hash, v));
+    }
+    hash
+}
+
+// Without its timers run in the sample they fall in, CSM keys the channel
+// at the wrong times or not at all, and the hash differs.
+#[test]
+fn ym2203_csm_on_the_board_matches_ymfm() {
+    let writes = csm_sequence(5, SAMPLES);
+    assert_eq!(run_board(&writes, SAMPLES, "seq_csm_board_5"), YM2203_CSM);
+}
+
 const SAMPLES: u64 = 200_000;
 
 // A wrong table entry, a missed wrap or an operator out of order changes
@@ -205,3 +293,4 @@ const YM2203_MIN: u64 = 12062234823029367239;
 const YM2203_MAX: u64 = 9551368228668406079;
 const YM2608_MIN: u64 = 9010007832898088590;
 const YM2608_MED: u64 = 10753927111575019347;
+const YM2203_CSM: u64 = 14753251680124261853;

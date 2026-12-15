@@ -2682,8 +2682,10 @@ order.
   such as a port of a PC-88 music driver. The chips are a port of
   ymfm's, sample for sample. They play on the mixer's `fm` channel. The
   YM2608's rhythm sounds play from its internal 8 KB ROM, which
-  `opnrom` names (a file); without it they are silent. The chips' IRQ
-  isn't connected, and the SSG's I/O ports read FFh.
+  `opnrom` names (a file); without it they are silent. The timers run
+  with the samples, so CSM mode (channel 3 keyed by timer A, as FM speech
+  uses it) keeps its pitch. The chips' IRQ isn't connected, and the SSG's
+  I/O ports read FFh.
 * `adlibgold` installs the AdLib Gold 1000: `true` or `false` (the
   default). It is an OPL3 with a control chip (mixer, EEPROM), a stereo
   processor (TDA8425), the optional surround module (YM7128B) and two
