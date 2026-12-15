@@ -10,6 +10,12 @@ impl Bus {
         self.cms = config.map(|c| Box::new(crate::gameblaster::GameBlaster::new(c)));
     }
 
+    /// Install (or with None remove) the OPN board.
+    pub fn configure_opn(&mut self, config: Option<crate::opn_board::OpnConfig>) {
+        self.audio_catch_up();
+        self.opn = config.map(|c| Box::new(crate::opn_board::OpnBoard::new(c)));
+    }
+
     /// Install (or with None remove) the Gravis Ultrasound.
     pub fn configure_gus(&mut self, config: Option<crate::gus::GusConfig>) {
         let now = self.clock.now_ticks();
@@ -57,6 +63,8 @@ impl Bus {
         self.tandy_sound = crate::sn76489::Sn76489::new(self.tandy_sound.variant());
         let cms = self.cms.as_ref().map(|cms| cms.config());
         self.configure_cms(cms);
+        let opn = self.opn.as_ref().map(|opn| opn.config().clone());
+        self.configure_opn(opn);
         self.cdaudio.reset();
         self.sb_frame = (0, 0);
         let hooked = self.gus.as_ref().and_then(|gus| gus.irq()).is_some_and(|irq| {

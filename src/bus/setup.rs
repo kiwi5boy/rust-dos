@@ -65,6 +65,7 @@ impl Bus {
             tandy_sound: crate::sn76489::Sn76489::new(crate::sn76489::Variant::Ncr8496),
             tandy_mode: crate::sn76489::TandySound::Auto,
             cms: None,
+            opn: None,
             freezes: Vec::new(),
             mixer_changed: false,
             win32_depth_changed: false,

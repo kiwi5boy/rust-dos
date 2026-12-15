@@ -129,6 +129,7 @@ pub mod shell;
 pub mod shared_disk;
 pub use rust_dos_tandy as sn76489;
 pub use rust_dos_gameblaster as gameblaster;
+pub use rust_dos_ymfm_opn as opn_board;
 pub mod sound;
 pub mod stats;
 #[cfg(test)]

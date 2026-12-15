@@ -2412,6 +2412,7 @@ dependencies = [
  "rust-dos-sc55",
  "rust-dos-soundblaster",
  "rust-dos-tandy",
+ "rust-dos-ymfm-opn",
  "rust-dos-zip",
  "sdl3",
  "serde",
@@ -2595,6 +2596,14 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-tandy"
+version = "1.10.2"
+dependencies = [
+ "rust-dos-audio-core",
+ "rust-dos-savestate",
+]
+
+[[package]]
+name = "rust-dos-ymfm-opn"
 version = "1.10.2"
 dependencies = [
  "rust-dos-audio-core",

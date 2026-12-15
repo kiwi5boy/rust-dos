@@ -1522,6 +1522,8 @@ fn changed_settings() -> Settings {
         sb_installed: true,
         game_blaster: false,
         cms: true,
+        opn: Some(crate::opn_board::OpnChip::Ym2608),
+        opnrom: Some(PathBuf::from("/home/u/roms/rhythm.rom")),
         opl: Some(crate::opl::Chip::DualOpl2),
         awe32rom: Some(PathBuf::from("/home/u/roms/awe32.raw")),
         awe32ram: 2048,
@@ -1994,7 +1996,7 @@ fn saving_all_fills_in_every_setting() {
         let action = section == Section::Hotkeys && key != "profile";
         let wanted = !action && !matches!(
             key,
-            "memsize" | "cpu" | "ultradir" | "awe32rom" | "mt32roms" | "mt32lib" | "sc55roms" | "midiport" | "password" | "username" | "token"
+            "memsize" | "cpu" | "ultradir" | "awe32rom" | "opnrom" | "mt32roms" | "mt32lib" | "sc55roms" | "midiport" | "password" | "username" | "token"
                 | "verite_rom"
                 | "win32_desktop"
                 | "win32_dlls"

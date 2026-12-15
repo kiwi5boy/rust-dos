@@ -2673,6 +2673,17 @@ order.
   chip on the right only, and the Sound Blaster mixer's FM volume sets
   each side. A DOSBox configuration's `oplmode=dualopl2` imports as
   `dualopl2`, and its `auto` as `auto`.
+* `opn` installs an OPN board: `none` (the default), `ym2203` or
+  `ym2608`. No IBM PC board had these chips; the board takes the ports
+  of NEC's PC-9801-26K (a YM2203) and PC-9801-86 (a YM2608), 188h
+  (address and status) and 18Ah (data), and for the YM2608 18Ch and 18Eh
+  (the upper address and status, and data), at the clocks of the PC-88
+  and PC-98 (3.9936 and 7.9872 MHz), for DOS programs written for it,
+  such as a port of a PC-88 music driver. The chips are a port of
+  ymfm's, sample for sample. They play on the mixer's `fm` channel. The
+  YM2608's rhythm sounds play from its internal 8 KB ROM, which
+  `opnrom` names (a file); without it they are silent. The chips' IRQ
+  isn't connected, and the SSG's I/O ports read FFh.
 * `adlibgold` installs the AdLib Gold 1000: `true` or `false` (the
   default). It is an OPL3 with a control chip (mixer, EEPROM), a stereo
   processor (TDA8425), the optional surround module (YM7128B) and two

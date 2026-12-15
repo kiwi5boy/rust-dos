@@ -410,6 +410,12 @@
 # (as on an SB Pro 2 or SB16), opl2 (AdLib, SB 2.0) or dualopl2 (the first
 # SB Pro's two OPL2s, left and right).
 #opl=auto
+# An OPN board at NEC's ports (188h-18Eh), for DOS programs written for
+# one: none (the default), ym2203 or ym2608. No IBM PC board had these.
+#opn=none
+# The YM2608's 8 KB rhythm ROM, which doesn't come with rust-dos. Without
+# it the YM2608's rhythm sounds are silent.
+#opnrom=~/roms/ym2608_rhythm.rom
 # A General MIDI SoundFont (.sf2) for music sent to the MPU-401 at 330h.
 #soundfont=~/soundfonts/GeneralUser.sf2
 # The Gravis Ultrasound: true (the default) or false. Programs learn its

@@ -149,6 +149,7 @@ const VFX1_VERSION: u16 = 1;
 const AWE_VERSION: u16 = 1;
 const ADLIB_GOLD_VERSION: u16 = 1;
 const CMS_VERSION: u16 = 2;
+const OPN_VERSION: u16 = 1;
 const VIRGE_VERSION: u16 = 1;
 const VERITE_VERSION: u16 = 3;
 const ET4000_VERSION: u16 = 1;
@@ -280,6 +281,7 @@ impl Bus {
             awe_ram_kb: _,
             tandy_sound,
             cms,
+            opn,
             lpt_dac,
             cdaudio,
             xms,
@@ -562,6 +564,10 @@ impl Bus {
         if let Some(cms) = cms {
             w.section(b"CMS ", CMS_VERSION, |w| cms.save(w));
         }
+        // The OPN board, likewise.
+        if let Some(opn) = opn {
+            w.section(b"OPN ", OPN_VERSION, |w| opn.save(w));
+        }
         // A 3dfx card, whose memory comes first, and only on a machine
         // with one, so states of machines without load as they did.
         if let Some(voodoo) = voodoo {
@@ -724,6 +730,7 @@ impl Bus {
             awe_ram_kb: _,
             tandy_sound,
             cms,
+            opn,
             lpt_dac,
             cdaudio,
             xms,
@@ -1070,6 +1077,16 @@ impl Bus {
             }
             (false, Some(_)) => {
                 return Err(StateError::Mismatch("this machine has CMS chips and it hasn't".into()));
+            }
+        }
+        match (r.next_is(b"OPN "), opn) {
+            (true, Some(opn)) => opn.load(&mut r.section(b"OPN ", OPN_VERSION)?)?,
+            (false, None) => {}
+            (true, None) => {
+                return Err(StateError::Mismatch("it has an OPN board and this machine hasn't".into()));
+            }
+            (false, Some(_)) => {
+                return Err(StateError::Mismatch("this machine has an OPN board and it hasn't".into()));
             }
         }
         // A state saved before the cap had its section has the 3dfx

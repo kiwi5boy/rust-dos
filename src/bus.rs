@@ -260,6 +260,8 @@ pub struct Bus {
     /// The Creative Music System's two SAA1099s: a Game Blaster, or the
     /// chips in an SB 2.0's sockets (`sbtype=gb`, `cms`).
     pub cms: Option<Box<crate::gameblaster::GameBlaster>>,
+    /// The OPN board (`opn`): a YM2203 or YM2608 at NEC's ports.
+    pub opn: Option<Box<crate::opn_board::OpnBoard>>,
     /// Values the settings window's Cheats page froze, put back before
     /// every frame while the program runs (`apply_freezes`).
     pub freezes: Vec<crate::cheats::Freeze>,
@@ -2364,6 +2366,11 @@ impl Bus {
                 let frame = cms.render();
                 self.mixer.add(&mut mix, &mut peaks, Channel::Cms, frame);
             }
+            // The OPN board's FM synthesizer, on the FM channel.
+            if let Some(opn) = &mut self.opn {
+                let frame = opn.render();
+                self.mixer.add(&mut mix, &mut peaks, Channel::Fm, frame);
+            }
             if let Some(frames) = &windows {
                 self.mixer.add(&mut mix, &mut peaks, Channel::Windows, frames[n]);
             }
@@ -2556,6 +2563,9 @@ impl Bus {
             && self.lpt_dac.is_none()
             && !self.tandy_sound_enabled()
             && self.cms.as_ref().is_none_or(|cms| cms.is_quiet())
+            // Its FM engine's envelope counter and LFO move on in silence,
+            // and the sound coming later depends on them.
+            && self.opn.is_none()
     }
 
     /// Keep the queues of output in bounds.
@@ -3244,6 +3254,15 @@ impl Bus {
                 }
             }
 
+            // The OPN board, at NEC's ports for a YM2203 or YM2608.
+            p if self.opn.as_ref().is_some_and(|opn| opn.claims(p)) => {
+                self.audio_catch_up();
+                let now = self.clock.now_micros();
+                if let Some(opn) = &mut self.opn {
+                    opn.write(p, value, now);
+                }
+            }
+
             // The Sound Blaster, 16 ports from its base.
             p if self.sb_base().is_some_and(|b| p & 0xFFF0 == b) => self.sb_write(p & 0xF, value),
 
@@ -3665,6 +3684,10 @@ impl Bus {
 
             p if self.cms.as_ref().is_some_and(|cms| cms.claims(p)) => {
                 self.cms.as_ref().map_or(0xFF, |cms| cms.read(p))
+            }
+            p if self.opn.as_ref().is_some_and(|opn| opn.claims(p)) => {
+                let now = self.clock.now_micros();
+                self.opn.as_mut().map_or(0xFF, |opn| opn.read(p, now))
             }
             p if self.sb_base().is_some_and(|b| p & 0xFFF0 == b) => self.sb_read(p & 0xF),
 

@@ -498,6 +498,10 @@ pub struct SoundConfig {
     pub game_blaster: bool,
     /// The two CMS chips in the SB 2.0's sockets (`cms`).
     pub cms: bool,
+    /// The OPN board's chip (`opn`), or None for no board.
+    pub opn: Option<crate::opn_board::OpnChip>,
+    /// The YM2608's rhythm ROM (`opnrom`), 8 KB.
+    pub opnrom: Option<PathBuf>,
     /// The FM chip (`opl`), or None for the Sound Blaster's own: two
     /// OPL2s on an SB Pro 1, else an OPL3.
     pub opl: Option<crate::opl::Chip>,
@@ -560,6 +564,8 @@ impl Default for SoundConfig {
             sb_installed: true,
             game_blaster: false,
             cms: false,
+            opn: None,
+            opnrom: None,
             opl: None,
             awe32rom: None,
             awe32ram: crate::awe32::DEFAULT_RAM_KB,
@@ -585,6 +591,34 @@ impl SoundConfig {
     /// The Sound Blaster to install, if any.
     pub fn card(&self) -> Option<crate::sb::SbConfig> {
         self.sb_installed.then_some(self.sb)
+    }
+
+    /// The OPN board, if any (`opn`), with the YM2608's rhythm ROM read
+    /// from `opnrom`; a warning when it can't be read.
+    pub fn opn_board(&self) -> (Option<crate::opn_board::OpnConfig>, Option<String>) {
+        use crate::opn_board::{OpnChip, OpnConfig, Ym2608};
+        let Some(chip) = self.opn else { return (None, None) };
+        let mut warning = None;
+        let rhythm_rom = match (&self.opnrom, chip) {
+            (Some(path), OpnChip::Ym2608) => match std::fs::read(path) {
+                Ok(rom) if rom.len() == Ym2608::ROM_SIZE => Some(rom.into_boxed_slice()),
+                Ok(rom) => {
+                    warning = Some(format!(
+                        "opnrom: {} has {} bytes, not {}; the rhythm is silent",
+                        path.display(),
+                        rom.len(),
+                        Ym2608::ROM_SIZE
+                    ));
+                    None
+                }
+                Err(e) => {
+                    warning = Some(format!("opnrom: {}: {}; the rhythm is silent", path.display(), e));
+                    None
+                }
+            },
+            _ => None,
+        };
+        (Some(OpnConfig { chip, base: OpnConfig::BASE, rhythm_rom }), warning)
     }
 
     /// The Creative Music System's chips, if any: the Game Blaster's,
@@ -719,6 +753,15 @@ impl SoundConfig {
                 self.cms = parse_bool(value)
                     .ok_or_else(|| format!("invalid cms '{}' (true or false)", value))?;
             }
+            "opn" => {
+                self.opn = match value.trim().to_ascii_lowercase().as_str() {
+                    "none" | "off" | "false" | "no" => None,
+                    v => Some(crate::opn_board::OpnChip::parse(v).ok_or_else(|| {
+                        format!("invalid opn '{}' (none, ym2203 or ym2608)", value)
+                    })?),
+                };
+            }
+            "opnrom" => self.opnrom = Some(expand_host_path(value, base_dir, home)),
             "sbbase" => {
                 let base = u16::from_str_radix(value.trim_start_matches("0x"), 16)
                     .ok()
